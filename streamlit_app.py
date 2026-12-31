@@ -1,13 +1,77 @@
-from pathlib import Path
+﻿from pathlib import Path
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 
 st.set_page_config(
-    page_title="Retail Analytics BDA Dashboard",
-    page_icon="📊",
+    page_title="Retail Insights Hub | Enterprise Analytics",
+    page_icon="ðŸ›ï¸",
     layout="wide",
     initial_sidebar_state="expanded",
+)
+
+# Enterprise Slate & Indigo Theme
+PRIMARY = "#4F46E5"
+SECONDARY = "#0EA5E9"
+WARNING = "#D97706"
+SLATE_900 = "#0F172A"
+SLATE_600 = "#475569"
+BORDER = "#E2E8F0"
+
+st.markdown(
+    f"""
+    <style>
+    #MainMenu {{visibility: hidden;}}
+    footer {{visibility: hidden;}}
+    .block-container {{
+        padding-top: 3.75rem;
+        padding-bottom: 2rem;
+        max-width: 1400px;
+    }}
+    [data-testid="stMetric"] {{
+        background-color: #FFFFFF;
+        border: 1px solid {BORDER};
+        border-top: 3px solid {PRIMARY};
+        padding: 16px 20px;
+        border-radius: 10px;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }}
+    [data-testid="stMetricLabel"] {{
+        color: {SLATE_600};
+        font-size: 0.85rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }}
+    [data-testid="stMetricValue"] {{
+        color: {SLATE_900};
+        font-size: 1.35rem; white-space: nowrap;
+        font-weight: 700;
+    }}
+    .header-bar {{
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding-bottom: 1rem;
+        margin-bottom: 1.25rem;
+        border-bottom: 1px solid {BORDER};
+    }}
+    .header-title {{
+        font-size: 1.35rem; white-space: nowrap;
+        font-weight: 700;
+        color: {SLATE_900};
+        margin: 0;
+        letter-spacing: -0.02em;
+    }}
+    .header-sub {{
+        font-size: 0.92rem;
+        color: {SLATE_600};
+        margin: 0.25rem 0 0 0;
+    }}
+    </style>
+    """,
+    unsafe_allow_html=True,
 )
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -122,17 +186,25 @@ def prepare_analytics(df: pd.DataFrame, decline_threshold: float = 10.0) -> dict
     }
 
 
-def format_currency(value: float | int) -> str:
-    return f"${value:,.0f}"
+def style_plotly(fig: go.Figure, height: int = 380) -> go.Figure:
+    """Apply clean, consistent enterprise styling to Plotly figures."""
+    fig.update_layout(
+        height=height,
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(color=SLATE_900, size=12),
+        margin=dict(l=16, r=16, t=24, b=16),
+        xaxis=dict(showgrid=False, linecolor=BORDER),
+        yaxis=dict(showgrid=True, gridcolor=BORDER, zeroline=False),
+        hoverlabel=dict(bgcolor="#FFFFFF", font_size=12, font_color=SLATE_900),
+    )
+    return fig
 
 
 def render_executive_overview(
     analytics: dict[str, pd.DataFrame],
-    decline_threshold: float = 10.0,
+    decline_threshold: float,
 ) -> None:
-    st.header("Executive Overview")
-    st.caption("High-level retail performance metrics derived from Hadoop MapReduce output.")
-
     stores = analytics["stores"]
     products = analytics["products"]
     categories = analytics["categories"]
@@ -140,39 +212,52 @@ def render_executive_overview(
     alerts = analytics["alerts"]
 
     total_revenue = int(stores["revenue"].sum()) if not stores.empty else 0
-    num_stores = len(stores)
-    num_products = len(products)
-    num_categories = len(categories)
-    num_alerts = len(alerts)
 
-    col1, col2, col3, col4, col5 = st.columns(5)
-    col1.metric("Total Revenue", format_currency(total_revenue))
-    col2.metric("Stores", f"{num_stores:,}")
-    col3.metric("Products", f"{num_products:,}")
-    col4.metric("Categories", f"{num_categories:,}")
-    col5.metric(f"Sales Decline Alerts (>{decline_threshold:.0f}%)", f"{num_alerts:,}")
+    c1, c2, c3, c4, c5 = st.columns([1.5, 1, 1, 1, 1])
+    c1.metric("Total Revenue", f"${total_revenue:,.0f}")
+    c2.metric("Active Stores", f"{len(stores):,}")
+    c3.metric("Products", f"{len(products):,}")
+    c4.metric("Categories", f"{len(categories):,}")
+    c5.metric(f"Decline Alerts (>{decline_threshold:.0f}%)", f"{len(alerts):,}")
 
-    st.divider()
+    st.markdown("<div style='height: 1rem;'></div>", unsafe_allow_html=True)
 
-    st.subheader("Daily Sales Performance")
-    if daily.empty:
-        st.info("No daily sales records available.")
-    else:
-        fig = px.line(
-            daily,
-            x="date",
-            y="revenue",
-            markers=True,
-            labels={"date": "Date", "revenue": "Revenue ($)"},
-        )
-        fig.update_layout(height=400, margin=dict(l=20, r=20, t=20, b=20))
-        st.plotly_chart(fig, use_container_width=True)
+    col_left, col_right = st.columns([3, 2])
+    with col_left:
+        st.subheader("Daily Revenue Trend")
+        if daily.empty:
+            st.info("No daily sales records available.")
+        else:
+            fig = px.area(
+                daily,
+                x="date",
+                y="revenue",
+                markers=True,
+                color_discrete_sequence=[PRIMARY],
+                labels={"date": "Date", "revenue": "Revenue ($)"},
+            )
+            fig.update_traces(fillcolor="rgba(79, 70, 229, 0.10)")
+            st.plotly_chart(style_plotly(fig, 360), use_container_width=True, config={"displayModeBar": False})
+
+    with col_right:
+        st.subheader("Revenue by Category")
+        if categories.empty:
+            st.info("No category records available.")
+        else:
+            fig_cat = px.bar(
+                categories.sort_values("revenue", ascending=True),
+                x="revenue",
+                y="category",
+                orientation="h",
+                color_discrete_sequence=[SECONDARY],
+                labels={"category": "", "revenue": "Revenue ($)"},
+                text_auto=".2s",
+            )
+            st.plotly_chart(style_plotly(fig_cat, 360), use_container_width=True, config={"displayModeBar": False})
 
 
-def render_store_analytics(analytics: dict[str, pd.DataFrame], top_n: int = 10) -> None:
-    st.header("Store Analytics")
+def render_store_analytics(analytics: dict[str, pd.DataFrame], top_n: int) -> None:
     stores = analytics["stores"]
-
     if stores.empty:
         st.info("No store revenue records available.")
         return
@@ -188,11 +273,11 @@ def render_store_analytics(analytics: dict[str, pd.DataFrame], top_n: int = 10) 
             top_stores,
             x="store",
             y="revenue",
+            color_discrete_sequence=[PRIMARY],
             labels={"store": "Store", "revenue": "Revenue ($)"},
             text_auto=".2s",
         )
-        fig_top.update_layout(height=380, margin=dict(l=20, r=20, t=20, b=20))
-        st.plotly_chart(fig_top, use_container_width=True)
+        st.plotly_chart(style_plotly(fig_top, 360), use_container_width=True, config={"displayModeBar": False})
 
     with col2:
         st.subheader(f"Bottom {n} Stores by Revenue")
@@ -200,24 +285,32 @@ def render_store_analytics(analytics: dict[str, pd.DataFrame], top_n: int = 10) 
             bottom_stores,
             x="store",
             y="revenue",
+            color_discrete_sequence=[WARNING],
             labels={"store": "Store", "revenue": "Revenue ($)"},
             text_auto=".2s",
         )
-        fig_bottom.update_layout(height=380, margin=dict(l=20, r=20, t=20, b=20))
-        st.plotly_chart(fig_bottom, use_container_width=True)
+        st.plotly_chart(style_plotly(fig_bottom, 360), use_container_width=True, config={"displayModeBar": False})
 
-    st.subheader("All Stores Revenue Table")
+    st.subheader("Store Performance Directory")
+    max_rev = int(stores["revenue"].max()) if not stores.empty else 1
     st.dataframe(
-        stores.style.format({"revenue": "${:,.0f}"}),
+        stores,
         use_container_width=True,
         hide_index=True,
+        column_config={
+            "store": st.column_config.TextColumn("Store"),
+            "revenue": st.column_config.ProgressColumn(
+                "Revenue ($)",
+                format="$%d",
+                min_value=0,
+                max_value=max_rev,
+            ),
+        },
     )
 
 
-def render_product_analytics(analytics: dict[str, pd.DataFrame], top_n: int = 10) -> None:
-    st.header("Product Analytics")
+def render_product_analytics(analytics: dict[str, pd.DataFrame], top_n: int) -> None:
     products = analytics["products"]
-
     if products.empty:
         st.info("No product records available.")
         return
@@ -232,23 +325,23 @@ def render_product_analytics(analytics: dict[str, pd.DataFrame], top_n: int = 10
             top_products,
             x="product",
             y="revenue",
+            color_discrete_sequence=[PRIMARY],
             labels={"product": "Product", "revenue": "Revenue ($)"},
             text_auto=".2s",
         )
-        fig_rev.update_layout(height=380, margin=dict(l=20, r=20, t=20, b=20))
-        st.plotly_chart(fig_rev, use_container_width=True)
+        st.plotly_chart(style_plotly(fig_rev, 360), use_container_width=True, config={"displayModeBar": False})
 
     with col2:
-        st.subheader(f"Top {n} Products by Quantity Sold")
+        st.subheader(f"Top {n} Products by Quantity")
         fig_qty = px.bar(
             top_products.sort_values("quantity", ascending=False),
             x="product",
             y="quantity",
-            labels={"product": "Product", "quantity": "Quantity Sold"},
+            color_discrete_sequence=[SECONDARY],
+            labels={"product": "Product", "quantity": "Units Sold"},
             text_auto=".2s",
         )
-        fig_qty.update_layout(height=380, margin=dict(l=20, r=20, t=20, b=20))
-        st.plotly_chart(fig_qty, use_container_width=True)
+        st.plotly_chart(style_plotly(fig_qty, 360), use_container_width=True, config={"displayModeBar": False})
 
     st.subheader("Product Performance Table")
     st.dataframe(
@@ -259,43 +352,44 @@ def render_product_analytics(analytics: dict[str, pd.DataFrame], top_n: int = 10
 
 
 def render_category_analytics(analytics: dict[str, pd.DataFrame]) -> None:
-    st.header("Category Analytics")
     categories = analytics["categories"]
-
     if categories.empty:
         st.info("No category records available.")
         return
 
-    col1, col2 = st.columns(2)
-    with col1:
-        st.subheader("Category-wise Revenue")
-        fig_bar = px.bar(
-            categories,
-            x="category",
-            y="revenue",
-            labels={"category": "Category", "revenue": "Revenue ($)"},
-            text_auto=".2s",
-        )
-        fig_bar.update_layout(height=380, margin=dict(l=20, r=20, t=20, b=20))
-        st.plotly_chart(fig_bar, use_container_width=True)
-
-    with col2:
-        st.subheader("Revenue Distribution")
-        fig_pie = px.pie(
-            categories,
-            names="category",
-            values="revenue",
-            hole=0.4,
-        )
-        fig_pie.update_layout(height=380, margin=dict(l=20, r=20, t=20, b=20))
-        st.plotly_chart(fig_pie, use_container_width=True)
-
-    st.subheader("Category Revenue Table")
     total_cat_rev = categories["revenue"].sum()
     display_cat = categories.copy()
     display_cat["share_percent"] = (
         (display_cat["revenue"] / total_cat_rev * 100) if total_cat_rev else 0.0
     )
+
+    col1, col2 = st.columns(2)
+    with col1:
+        st.subheader("Category Revenue Comparison")
+        fig_bar = px.bar(
+            categories,
+            x="category",
+            y="revenue",
+            color="category",
+            color_discrete_sequence=px.colors.qualitative.Safe,
+            labels={"category": "Category", "revenue": "Revenue ($)"},
+            text_auto=".2s",
+        )
+        fig_bar.update_layout(showlegend=False)
+        st.plotly_chart(style_plotly(fig_bar, 360), use_container_width=True, config={"displayModeBar": False})
+
+    with col2:
+        st.subheader("Revenue Share Distribution")
+        fig_pie = px.pie(
+            categories,
+            names="category",
+            values="revenue",
+            color_discrete_sequence=px.colors.qualitative.Safe,
+            hole=0.5,
+        )
+        st.plotly_chart(style_plotly(fig_pie, 360), use_container_width=True, config={"displayModeBar": False})
+
+    st.subheader("Category Breakdown")
     st.dataframe(
         display_cat.style.format({"revenue": "${:,.0f}", "share_percent": "{:.2f}%"}),
         use_container_width=True,
@@ -304,7 +398,6 @@ def render_category_analytics(analytics: dict[str, pd.DataFrame]) -> None:
 
 
 def render_time_analytics(analytics: dict[str, pd.DataFrame]) -> None:
-    st.header("Time-Based Analytics")
     daily = analytics["daily"]
     hourly = analytics["hourly"]
 
@@ -317,12 +410,12 @@ def render_time_analytics(analytics: dict[str, pd.DataFrame]) -> None:
             x="date",
             y="revenue",
             markers=True,
+            color_discrete_sequence=[PRIMARY],
             labels={"date": "Date", "revenue": "Revenue ($)"},
         )
-        fig_daily.update_layout(height=360, margin=dict(l=20, r=20, t=20, b=20))
-        st.plotly_chart(fig_daily, use_container_width=True)
+        st.plotly_chart(style_plotly(fig_daily, 340), use_container_width=True, config={"displayModeBar": False})
 
-    st.subheader("Hourly Sales Performance")
+    st.subheader("Hourly Sales Performance (24-Hour Cycle)")
     if hourly.empty:
         st.info("No hourly sales records available.")
     else:
@@ -331,20 +424,17 @@ def render_time_analytics(analytics: dict[str, pd.DataFrame]) -> None:
             x="hour",
             y="revenue",
             markers=True,
-            labels={"hour": "Hour of Day (0-23)", "revenue": "Revenue ($)"},
+            color_discrete_sequence=[SECONDARY],
+            labels={"hour": "Hour of Day", "revenue": "Revenue ($)"},
         )
         fig_hourly.update_xaxes(dtick=1)
-        fig_hourly.update_layout(height=360, margin=dict(l=20, r=20, t=20, b=20))
-        st.plotly_chart(fig_hourly, use_container_width=True)
+        st.plotly_chart(style_plotly(fig_hourly, 340), use_container_width=True, config={"displayModeBar": False})
 
 
 def render_decline_monitoring(
     analytics: dict[str, pd.DataFrame],
-    decline_threshold: float = 10.0,
+    decline_threshold: float,
 ) -> None:
-    st.header("Sales Decline Monitoring")
-    st.caption(f"Monitors day-over-day revenue drops exceeding {decline_threshold:.1f}%.")
-
     daily = analytics["daily"]
     alerts = analytics["alerts"]
 
@@ -354,7 +444,7 @@ def render_decline_monitoring(
 
     if alerts.empty:
         st.success(
-            f"No sales decline alerts detected. No day-over-day revenue drop exceeded {decline_threshold:.1f}%."
+            f"All clear â€” no day-over-day revenue drop exceeded {decline_threshold:.1f}%."
         )
     else:
         st.warning(f"{len(alerts)} sales decline alert(s) detected (>{decline_threshold:.1f}% drop).")
@@ -382,23 +472,8 @@ def render_decline_monitoring(
 
 
 def main() -> None:
-    st.sidebar.title("Retail Analytics BDA")
-    st.sidebar.caption("Hadoop MapReduce Analytics")
-
-    section = st.sidebar.radio(
-        "Navigation",
-        [
-            "Executive Overview",
-            "Store Analytics",
-            "Product Analytics",
-            "Category Analytics",
-            "Time-Based Analytics",
-            "Sales Decline Monitoring",
-        ],
-    )
-
-    st.sidebar.divider()
-    st.sidebar.subheader("Dynamic Input & Filters")
+    st.sidebar.title("Control Panel")
+    st.sidebar.caption("Configure data source & analytical thresholds")
 
     data_source = st.sidebar.radio(
         "Data Source",
@@ -413,6 +488,7 @@ def main() -> None:
             help="Expected format per line: TYPE|NAME<TAB>INTEGER_VALUE",
         )
 
+    st.sidebar.divider()
     decline_threshold = st.sidebar.slider(
         "Decline Alert Threshold (%)",
         min_value=1.0,
@@ -421,16 +497,28 @@ def main() -> None:
         step=1.0,
     )
     top_n = st.sidebar.slider(
-        "Top/Bottom N Items",
+        "Top / Bottom N Items",
         min_value=3,
         max_value=25,
         value=10,
         step=1,
     )
 
+    st.markdown(
+        """
+        <div class="header-bar">
+            <div>
+                <p class="header-title">Retail Insights Hub</p>
+                <p class="header-sub">Enterprise Big Data Analytics &bull; Hadoop MapReduce Pipeline</p>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
     if data_source == "Upload Custom Output (.txt)":
         if uploaded_file is None:
-            st.info("Upload a `.txt` MapReduce output file in the sidebar to begin.")
+            st.info("Upload a `.txt` MapReduce output file in the Control Panel to begin.")
             return
         try:
             raw_text = uploaded_file.getvalue().decode("utf-8")
@@ -456,17 +544,26 @@ def main() -> None:
 
     analytics = prepare_analytics(df, decline_threshold=decline_threshold)
 
-    if section == "Executive Overview":
+    tabs = st.tabs([
+        "Executive Overview",
+        "Store Analytics",
+        "Product Analytics",
+        "Category Analytics",
+        "Time-Based Analytics",
+        "Decline Monitoring",
+    ])
+
+    with tabs[0]:
         render_executive_overview(analytics, decline_threshold=decline_threshold)
-    elif section == "Store Analytics":
+    with tabs[1]:
         render_store_analytics(analytics, top_n=top_n)
-    elif section == "Product Analytics":
+    with tabs[2]:
         render_product_analytics(analytics, top_n=top_n)
-    elif section == "Category Analytics":
+    with tabs[3]:
         render_category_analytics(analytics)
-    elif section == "Time-Based Analytics":
+    with tabs[4]:
         render_time_analytics(analytics)
-    elif section == "Sales Decline Monitoring":
+    with tabs[5]:
         render_decline_monitoring(analytics, decline_threshold=decline_threshold)
 
 
